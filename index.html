@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>유튜브 대본 작성 도우미</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen py-8">
+    <div class="container mx-auto px-4 max-w-6xl">
+        <h1 class="text-3xl font-bold text-center mb-8 text-gray-800">유튜브 대본 작성 도우미</h1>
+        
+        <!-- API 키 설정 섹션 -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">1. API 키 설정</h2>
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">OpenAI API Key</label>
+                <input 
+                    type="password" 
+                    id="apiKey" 
+                    class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="sk-..."
+                />
+            </div>
+            <button 
+                id="saveApiKeyBtn"
+                class="bg-blue-600 text-white px-6 py-2 rounded-md hover:bg-blue-700 transition"
+            >
+                API 키 저장
+            </button>
+            <p class="text-sm text-red-600 mt-2">⚠️ API 키는 브라우저에 암호화되지 않은 상태로 저장됩니다. 개인 PC 사용을 권장합니다.</p>
+            <p id="apiKeyStatus" class="text-sm text-green-600 mt-2 hidden">✓ API 키가 저장되었습니다.</p>
+        </div>
+
+        <!-- 원본 대본 입력 섹션 -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">2. 원본 대본 입력</h2>
+            <textarea 
+                id="originalScript" 
+                class="w-full px-4 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent h-64"
+                placeholder="기존에 작성했던 유튜브 대본을 여기에 붙여넣으세요..."
+            ></textarea>
+            <button 
+                id="getTopicsBtn"
+                class="mt-4 bg-green-600 text-white px-6 py-2 rounded-md hover:bg-green-700 transition"
+            >
+                주제 추천받기
+            </button>
+        </div>
+
+        <!-- 추천 주제 섹션 -->
+        <div id="topicsSection" class="bg-white rounded-lg shadow-md p-6 mb-6 hidden">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">3. 추천된 주제 선택</h2>
+            <div id="topicsList" class="space-y-3 mb-4">
+                <!-- 주제들이 여기에 동적으로 추가됩니다 -->
+            </div>
+            <button 
+                id="generateScriptBtn"
+                class="bg-purple-600 text-white px-6 py-2 rounded-md hover:bg-purple-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed"
+                disabled
+            >
+                선택한 주제로 새 대본 작성
+            </button>
+        </div>
+
+        <!-- 생성된 대본 섹션 -->
+        <div id="generatedSection" class="bg-white rounded-lg shadow-md p-6 hidden">
+            <h2 class="text-xl font-semibold mb-4 text-gray-700">4. 생성된 새 대본</h2>
+            <div class="mb-2">
+                <span class="text-sm font-medium text-gray-600">선택한 주제: </span>
+                <span id="selectedTopicDisplay" class="text-sm text-blue-600 font-semibold"></span>
+            </div>
+            <div 
+                id="generatedScript" 
+                class="w-full px-4 py-2 border border-gray-300 rounded-md bg-gray-50 min-h-64 whitespace-pre-wrap"
+            ></div>
+            <button 
+                id="copyScriptBtn"
+                class="mt-4 bg-gray-600 text-white px-6 py-2 rounded-md hover:bg-gray-700 transition"
+            >
+                대본 복사하기
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // LocalStorage 키
+        const STORAGE_KEY = 'youtube_script_data';
+
+        // 데이터 구조
+        let appData = {
+            apiKey: '',
+            originalScript: '',
+            recommendedTopics: [],
+            selectedTopic: '',
+            generatedScript: ''
+        };
+
+        // DOM 요소
+        const elements = {
+            apiKey: document.getElementById('apiKey'),
+            saveApiKeyBtn: document.getElementById('saveApiKeyBtn'),
+            apiKeyStatus: document.getElementById('apiKeyStatus'),
+            originalScript: document.getElementById('originalScript'),
+            getTopicsBtn: document.getElementById('getTopicsBtn'),
+            topicsSection: document.getElementById('topicsSection'),
+            topicsList: document.getElementById('topicsList'),
+            generateScriptBtn: document.getElementById('generateScriptBtn'),
+            generatedSection: document.getElementById('generatedSection'),
+            selectedTopicDisplay: document.getElementById('selectedTopicDisplay'),
+            generatedScript: document.getElementById('generatedScript'),
+            copyScriptBtn: document.getElementById('copyScriptBtn')
+        };
+
+        // 초기화: LocalStorage에서 데이터 로드
+        function loadFromStorage() {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            if (stored) {
+                try {
+                    appData = JSON.parse(stored);
+                    
+                    // UI 복원
+                    if (appData.apiKey) {
+                        elements.apiKey.value = appData.apiKey;
+                        elements.apiKeyStatus.classList.remove('hidden');
+                    }
+                    if (appData.originalScript) {
+                        elements.originalScript.value = appData.originalScript;
+                    }
+                    if (appData.recommendedTopics && appData.recommendedTopics.length > 0) {
+                        displayTopics(appData.recommendedTopics);
+                        elements.topicsSection.classList.remove('hidden');
+                    }
+                    if (appData.generatedScript) {
+                        elements.selectedTopicDisplay.textContent = appData.selectedTopic;
+                        elements.generatedScript.textContent = appData.generatedScript;
+                        elements.generatedSection.classList.remove('hidden');
+                    }
+                } catch (error) {
+                    console.error('데이터 로드 실패:', error);
+                }
+            }
+        }
+
+        // LocalStorage에 데이터 저장
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (error) {
+                console.error('데이터 저장 실패:', error);
+                alert('데이터 저장에 실패했습니다.');
+            }
+        }
+
+        // API 키 저장
+        elements.saveApiKeyBtn.addEventListener('click', () => {
+            const apiKey = elements.apiKey.value.trim();
+            if (!apiKey) {
+                alert('API 키를 입력해주세요.');
+                return;
+            }
+            if (!apiKey.startsWith('sk-')) {
+                alert('올바른 OpenAI API 키 형식이 아닙니다. (sk-로 시작해야 합니다)');
+                return;
+            }
+            
+            appData.apiKey = apiKey;
+            saveToStorage();
+            elements.apiKeyStatus.classList.remove('hidden');
+        });
+
+        // 원본 대본 입력시 저장
+        elements.originalScript.addEventListener('input', () => {
+            appData.originalScript = elements.originalScript.value;
+            saveToStorage();
+        });
+
+        // 주제 추천 받기
+        elements.getTopicsBtn.addEventListener('click', async () => {
+            const apiKey = appData.apiKey || elements.apiKey.value.trim();
+            const originalScript = elements.originalScript.value.trim();
+
+            if (!apiKey) {
+                alert('먼저 API 키를 저장해주세요.');
+                return;
+            }
+            if (!originalScript) {
+                alert('원본 대본을 입력해주세요.');
+                return;
+            }
+
+            // 버튼 비활성화 및 로딩 상태
+            elements.getTopicsBtn.disabled = true;
+            elements.getTopicsBtn.textContent = '주제 분석 중...';
+
+            try {
+                const topics = await getTopicRecommendations(apiKey, originalScript);
+                appData.recommendedTopics = topics;
+                appData.selectedTopic = '';
+                appData.generatedScript = '';
+                saveToStorage();
+                
+                displayTopics(topics);
+                elements.topicsSection.classList.remove('hidden');
+                elements.generatedSection.classList.add('hidden');
+            } catch (error) {
+                console.error('주제 추천 실패:', error);
+                alert(`주제 추천에 실패했습니다.\n\n오류: ${error.message}\n\nAPI 키가 올바른지, 사용 한도가 남아있는지 확인해주세요.`);
+            } finally {
+                // 버튼 복원
+                elements.getTopicsBtn.disabled = false;
+                elements.getTopicsBtn.textContent = '주제 추천받기';
+            }
+        });
+
+        // 주제 목록 표시
+        function displayTopics(topics) {
+            elements.topicsList.innerHTML = '';
+            topics.forEach((topic, index) => {
+                const topicDiv = document.createElement('div');
+                topicDiv.className = 'flex items-center p-3 border border-gray-300 rounded-md hover:bg-blue-50 cursor-pointer transition';
+                topicDiv.innerHTML = `
+                    <input 
+                        type="radio" 
+                        name="topic" 
+                        id="topic${index}" 
+                        value="${topic}"
+                        class="mr-3 w-4 h-4"
+                    />
+                    <label for="topic${index}" class="cursor-pointer flex-1">${topic}</label>
+                `;
+                
+                topicDiv.addEventListener('click', () => {
+                    document.getElementById(`topic${index}`).checked = true;
+                    appData.selectedTopic = topic;
+                    saveToStorage();
+                    elements.generateScriptBtn.disabled = false;
+                });
+                
+                elements.topicsList.appendChild(topicDiv);
+            });
+        }
+
+        // 새 대본 생성
+        elements.generateScriptBtn.addEventListener('click', async () => {
+            if (!appData.selectedTopic) {
+                alert('주제를 선택해주세요.');
+                return;
+            }
+
+            // 버튼 비활성화 및 로딩 상태
+            elements.generateScriptBtn.disabled = true;
+            elements.generateScriptBtn.textContent = '대본 작성 중...';
+
+            try {
+                const newScript = await generateNewScript(
+                    appData.apiKey, 
+                    appData.selectedTopic, 
+                    appData.originalScript
+                );
+                
+                appData.generatedScript = newScript;
+                saveToStorage();
+                
+                elements.selectedTopicDisplay.textContent = appData.selectedTopic;
+                elements.generatedScript.textContent = newScript;
+                elements.generatedSection.classList.remove('hidden');
+                
+                // 생성된 섹션으로 스크롤
+                elements.generatedSection.scrollIntoView({ behavior: 'smooth' });
+            } catch (error) {
+                console.error('대본 생성 실패:', error);
+                alert(`대본 생성에 실패했습니다.\n\n오류: ${error.message}`);
+            } finally {
+                // 버튼 복원
+                elements.generateScriptBtn.disabled = false;
+                elements.generateScriptBtn.textContent = '선택한 주제로 새 대본 작성';
+            }
+        });
+
+        // 대본 복사하기
+        elements.copyScriptBtn.addEventListener('click', () => {
+            const script = elements.generatedScript.textContent;
+            navigator.clipboard.writeText(script).then(() => {
+                const originalText = elements.copyScriptBtn.textContent;
+                elements.copyScriptBtn.textContent = '복사 완료!';
+                setTimeout(() => {
+                    elements.copyScriptBtn.textContent = originalText;
+                }, 2000);
+            }).catch(err => {
+                console.error('복사 실패:', err);
+                alert('복사에 실패했습니다.');
+            });
+        });
+
+        // OpenAI API 호출: 주제 추천
+        async function getTopicRecommendations(apiKey, originalScript) {
+            const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: 'gpt-4o-mini',
+                    messages: [
+                        {
+                            role: 'system',
+                            content: '당신은 유튜브 콘텐츠 기획 전문가입니다. 주어진 대본을 분석하여 시청자가 좋아할 만한 연관 주제를 추천합니다.'
+                        },
+                        {
+                            role: 'user',
+                            content: `다음은 유튜브 대본입니다:\n\n${originalScript}\n\n이 대본의 주제와 스타일을 분석해서, 시청자가 좋아할 만한 새로운 연관 주제 5개를 추천해주세요. 각 주제는 한 줄로 간결하게 작성해주세요. 번호나 특수문자 없이 주제만 작성해주세요.`
+                        }
+                    ],
+                    temperature: 0.8,
+                    max_tokens: 500
+                })
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error?.message || `API 오류: ${response.status}`);
+            }
+
+            const data = await response.json();
+            const content = data.choices[0].message.content;
+            
+            // 응답을 줄바꿈으로 분리하고 빈 줄 제거
+            const topics = content.split('\n')
+                .map(line => line.trim())
+                .filter(line => line.length > 0)
+                .map(line => line.replace(/^[\d\.\-\*\)]+\s*/, '')) // 번호나 불릿 제거
+                .filter(line => line.length > 0)
+                .slice(0, 5); // 최대 5개만
+
+            return topics;
+        }
+
+        // OpenAI API 호출: 새 대본 생성
+        async function generateNewScript(apiKey, topic, originalScript) {
+            const response = await fetch('https://api.openai.com/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model: 'gpt-4o-mini',
+                    messages: [
+                        {
+                            role: 'system',
+                            content: '당신은 유튜브 대본 작가입니다. 기존 대본의 톤앤매너를 유지하면서 새로운 주제로 대본을 작성합니다.'
+                        },
+                        {
+                            role: 'user',
+                            content: `다음은 기존 유튜브 대본입니다:\n\n${originalScript}\n\n위 대본의 톤앤매너와 스타일을 그대로 유지하면서, "${topic}"라는 주제로 새로운 유튜브 대본을 작성해주세요. 인트로, 본론, 아웃트로를 포함한 완성된 대본을 작성해주세요.`
+                        }
+                    ],
+                    temperature: 0.7,
+                    max_tokens: 2000
+                })
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error?.message || `API 오류: ${response.status}`);
+            }
+
+            const data = await response.json();
+            return data.choices[0].message.content;
+        }
+
+        // 페이지 로드시 데이터 복원
+        loadFromStorage();
+    </script>
+</body>
+</html>
